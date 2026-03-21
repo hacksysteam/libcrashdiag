@@ -8,20 +8,39 @@
 #include "internal.h"
 #include "libcrashdiag/libcrashdiag.h"
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define LIBCRASHDIAG_HAS_HOST_ASAN 1
+#endif
+#endif
+
+#if defined(__SANITIZE_ADDRESS__)
+#define LIBCRASHDIAG_HAS_HOST_ASAN 1
+#endif
+
+#if (defined(__x86_64__) || defined(__i386__)) && \
+    !defined(LIBCRASHDIAG_HAS_HOST_ASAN)
+#define LIBCRASHDIAG_ENABLE_STACK_SCAN_FALLBACK 1
+#endif
+
 #define LIBCRASHDIAG_DEFAULT_MAX_FRAME_CHAIN_SPAN \
   ((uintptr_t)16U * 1024U * 1024U)
+#if defined(LIBCRASHDIAG_ENABLE_STACK_SCAN_FALLBACK)
 #define LIBCRASHDIAG_STACK_SCAN_SPAN ((uintptr_t)64U * 1024U)
 #define LIBCRASHDIAG_STACK_SCAN_CACHE_CAPACITY 64U
+#endif
 
 typedef struct libcrashdiag_frame_record {
   uintptr_t next_fp;
   uintptr_t return_address;
 } libcrashdiag_frame_record;
 
+#if defined(LIBCRASHDIAG_ENABLE_STACK_SCAN_FALLBACK)
 typedef struct libcrashdiag_stack_scan_cache_entry {
   uintptr_t pc;
   bool have_module;
 } libcrashdiag_stack_scan_cache_entry;
+#endif
 
 static uintptr_t libcrashdiag_adjust_return_pc(uintptr_t return_pc) {
 #if defined(__aarch64__)
@@ -36,6 +55,7 @@ static uintptr_t libcrashdiag_adjust_return_pc(uintptr_t return_pc) {
   return return_pc;
 }
 
+#if defined(LIBCRASHDIAG_ENABLE_STACK_SCAN_FALLBACK)
 static bool libcrashdiag_backtrace_has_pc(const uintptr_t* pcs, size_t count,
                                           uintptr_t pc) {
   size_t i;
@@ -52,7 +72,9 @@ static bool libcrashdiag_backtrace_has_pc(const uintptr_t* pcs, size_t count,
 
   return false;
 }
+#endif
 
+#if defined(LIBCRASHDIAG_ENABLE_STACK_SCAN_FALLBACK)
 static bool libcrashdiag_stack_scan_cache_find(
     const libcrashdiag_stack_scan_cache_entry* cache, size_t cache_count,
     uintptr_t pc, bool* have_module) {
@@ -168,6 +190,7 @@ static size_t libcrashdiag_collect_stack_scan_frames(
 
   return count;
 }
+#endif
 
 static bool libcrashdiag_extract_pc_sp_fp_from_ucontext(void* ucontext,
                                                         uintptr_t* pc_out,
@@ -402,7 +425,7 @@ size_t libcrashdiag_collect_backtrace_from_ucontext(
     frame_pointer = record.next_fp;
   }
 
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(LIBCRASHDIAG_ENABLE_STACK_SCAN_FALLBACK)
   if (count <= 1U && count < pcs_capacity) {
     count = libcrashdiag_collect_stack_scan_frames(
         stack_pointer, stack_upper_bound, pcs, count, pcs_capacity);
