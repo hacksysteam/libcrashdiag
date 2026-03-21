@@ -1,0 +1,62 @@
+---
+Checks: "-*,
+    bugprone-*,
+    -bugprone-branch-clone,
+    -bugprone-easily-swappable-parameters,
+    -bugprone-narrowing-conversions,
+    -bugprone-reserved-identifier,
+    -bugprone-switch-missing-default-case,
+    cert-*,
+    -cert-dcl37-c,
+    -cert-dcl50-cpp,
+    -cert-dcl51-cpp,
+    -cert-dcl58-cpp,
+    -cert-err33-c,
+    clang-analyzer-*,
+    -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+    misc-*,
+    -misc-const-correctness,
+    -misc-include-cleaner,
+    -misc-no-recursion,
+    -misc-non-private-member-variables-in-classes,
+    -misc-use-anonymous-namespace,
+    performance-*,
+    -performance-enum-size,
+    -performance-no-int-to-ptr,
+    readability-*,
+    -readability-braces-around-statements,
+    -readability-else-after-return,
+    -readability-function-cognitive-complexity,
+    -readability-identifier-length,
+    -readability-implicit-bool-conversion,
+    -readability-isolate-declaration,
+    -readability-magic-numbers,
+    -readability-math-missing-parentheses,
+    -readability-non-const-parameter,
+    -readability-named-parameter,
+    -readability-simplify-boolean-expr"
+CheckOptions:
+    readability-identifier-naming.ClassCase: "CamelCase"
+    readability-identifier-naming.ConstexprVariableCase: "CamelCase"
+    readability-identifier-naming.ConstexprVariablePrefix: "k"
+    readability-identifier-naming.EnumCase: "CamelCase"
+    readability-identifier-naming.EnumConstantCase: "CamelCase"
+    readability-identifier-naming.EnumConstantPrefix: "k"
+    readability-identifier-naming.FunctionCase: "CamelCase"
+    readability-identifier-naming.FunctionIgnoredRegexp: "^(libcrashdiag_.*|ok)$"
+    readability-identifier-naming.LocalVariableCase: "lower_case"
+    readability-identifier-naming.MacroDefinitionCase: "UPPER_CASE"
+    readability-identifier-naming.MacroDefinitionIgnoredRegexp: ".*_$"
+    readability-identifier-naming.NamespaceCase: "lower_case"
+    readability-identifier-naming.ParameterCase: "lower_case"
+    readability-identifier-naming.PublicMemberCase: "lower_case"
+    readability-identifier-naming.PrivateMemberCase: "lower_case"
+    readability-identifier-naming.PrivateMemberSuffix: "_"
+    readability-identifier-naming.StaticConstantCase: "CamelCase"
+    readability-identifier-naming.StaticConstantIgnoredRegexp: "^(anon_prefix)$"
+    readability-identifier-naming.StaticConstantPrefix: "k"
+    readability-identifier-naming.StaticVariableCase: "lower_case"
+    readability-identifier-naming.StructCase: "CamelCase"
+    readability-identifier-naming.StructIgnoredRegexp: "^(_.*|AbbrevPair)$"
+SystemHeaders: false
+UseColor: true

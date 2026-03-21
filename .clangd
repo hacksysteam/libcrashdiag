@@ -1,0 +1,9 @@
+Diagnostics:
+    MissingIncludes: Strict
+    UnusedIncludes: Strict
+    ClangTidy:
+        FastCheckFilter: None
+
+CompileFlags:
+    Add: []
+    Remove: []
