@@ -25,10 +25,20 @@ static bool libcrashdiag_mul_add_u64(uint64_t base, uint64_t index,
                                      uint64_t stride, uint64_t* out);
 static bool libcrashdiag_read_at(int fd, uint64_t offset, void* buffer,
                                  size_t size);
+static bool libcrashdiag_elf_data_needs_swap(unsigned char ei_data);
+static void libcrashdiag_swap_elf64_ehdr(Elf64_Ehdr* header);
+static void libcrashdiag_swap_elf32_ehdr(Elf32_Ehdr* header);
+static void libcrashdiag_swap_elf64_shdr(Elf64_Shdr* section);
+static void libcrashdiag_swap_elf32_shdr(Elf32_Shdr* section);
+static void libcrashdiag_swap_elf64_phdr(Elf64_Phdr* program_header);
+static void libcrashdiag_swap_elf32_phdr(Elf32_Phdr* program_header);
+static void libcrashdiag_swap_elf64_sym(Elf64_Sym* symbol);
+static void libcrashdiag_swap_elf32_sym(Elf32_Sym* symbol);
 
 static bool libcrashdiag_elf64_section_is_executable(int fd,
                                                      const Elf64_Ehdr* header,
-                                                     uint16_t section_index) {
+                                                     uint16_t section_index,
+                                                     bool swap) {
   Elf64_Shdr section;
   uint64_t section_offset;
 
@@ -44,13 +54,17 @@ static bool libcrashdiag_elf64_section_is_executable(int fd,
   if (!libcrashdiag_read_at(fd, section_offset, &section, sizeof(section))) {
     return false;
   }
+  if (swap) {
+    libcrashdiag_swap_elf64_shdr(&section);
+  }
 
   return (section.sh_flags & SHF_EXECINSTR) != 0U;
 }
 
 static bool libcrashdiag_elf32_section_is_executable(int fd,
                                                      const Elf32_Ehdr* header,
-                                                     uint16_t section_index) {
+                                                     uint16_t section_index,
+                                                     bool swap) {
   Elf32_Shdr section;
   uint64_t section_offset;
 
@@ -65,6 +79,9 @@ static bool libcrashdiag_elf32_section_is_executable(int fd,
   }
   if (!libcrashdiag_read_at(fd, section_offset, &section, sizeof(section))) {
     return false;
+  }
+  if (swap) {
+    libcrashdiag_swap_elf32_shdr(&section);
   }
 
   return (section.sh_flags & SHF_EXECINSTR) != 0U;
@@ -126,6 +143,163 @@ static bool libcrashdiag_read_at(int fd, uint64_t offset, void* buffer,
   return true;
 }
 
+static bool libcrashdiag_elf_data_needs_swap(unsigned char ei_data) {
+  switch (ei_data) {
+    case ELFDATA2LSB:
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+      return true;
+#else
+      return false;
+#endif
+    case ELFDATA2MSB:
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+      return true;
+#else
+      return false;
+#endif
+    default:
+      return false;
+  }
+}
+
+static uint16_t libcrashdiag_bswap_u16(uint16_t value) {
+  return __builtin_bswap16(value);
+}
+
+static uint32_t libcrashdiag_bswap_u32(uint32_t value) {
+  return __builtin_bswap32(value);
+}
+
+static uint64_t libcrashdiag_bswap_u64(uint64_t value) {
+  return __builtin_bswap64(value);
+}
+
+static void libcrashdiag_swap_elf64_ehdr(Elf64_Ehdr* header) {
+  if (!header) {
+    return;
+  }
+
+  header->e_type = libcrashdiag_bswap_u16(header->e_type);
+  header->e_machine = libcrashdiag_bswap_u16(header->e_machine);
+  header->e_version = libcrashdiag_bswap_u32(header->e_version);
+  header->e_entry = libcrashdiag_bswap_u64(header->e_entry);
+  header->e_phoff = libcrashdiag_bswap_u64(header->e_phoff);
+  header->e_shoff = libcrashdiag_bswap_u64(header->e_shoff);
+  header->e_flags = libcrashdiag_bswap_u32(header->e_flags);
+  header->e_ehsize = libcrashdiag_bswap_u16(header->e_ehsize);
+  header->e_phentsize = libcrashdiag_bswap_u16(header->e_phentsize);
+  header->e_phnum = libcrashdiag_bswap_u16(header->e_phnum);
+  header->e_shentsize = libcrashdiag_bswap_u16(header->e_shentsize);
+  header->e_shnum = libcrashdiag_bswap_u16(header->e_shnum);
+  header->e_shstrndx = libcrashdiag_bswap_u16(header->e_shstrndx);
+}
+
+static void libcrashdiag_swap_elf32_ehdr(Elf32_Ehdr* header) {
+  if (!header) {
+    return;
+  }
+
+  header->e_type = libcrashdiag_bswap_u16(header->e_type);
+  header->e_machine = libcrashdiag_bswap_u16(header->e_machine);
+  header->e_version = libcrashdiag_bswap_u32(header->e_version);
+  header->e_entry = libcrashdiag_bswap_u32(header->e_entry);
+  header->e_phoff = libcrashdiag_bswap_u32(header->e_phoff);
+  header->e_shoff = libcrashdiag_bswap_u32(header->e_shoff);
+  header->e_flags = libcrashdiag_bswap_u32(header->e_flags);
+  header->e_ehsize = libcrashdiag_bswap_u16(header->e_ehsize);
+  header->e_phentsize = libcrashdiag_bswap_u16(header->e_phentsize);
+  header->e_phnum = libcrashdiag_bswap_u16(header->e_phnum);
+  header->e_shentsize = libcrashdiag_bswap_u16(header->e_shentsize);
+  header->e_shnum = libcrashdiag_bswap_u16(header->e_shnum);
+  header->e_shstrndx = libcrashdiag_bswap_u16(header->e_shstrndx);
+}
+
+static void libcrashdiag_swap_elf64_shdr(Elf64_Shdr* section) {
+  if (!section) {
+    return;
+  }
+
+  section->sh_name = libcrashdiag_bswap_u32(section->sh_name);
+  section->sh_type = libcrashdiag_bswap_u32(section->sh_type);
+  section->sh_flags = libcrashdiag_bswap_u64(section->sh_flags);
+  section->sh_addr = libcrashdiag_bswap_u64(section->sh_addr);
+  section->sh_offset = libcrashdiag_bswap_u64(section->sh_offset);
+  section->sh_size = libcrashdiag_bswap_u64(section->sh_size);
+  section->sh_link = libcrashdiag_bswap_u32(section->sh_link);
+  section->sh_info = libcrashdiag_bswap_u32(section->sh_info);
+  section->sh_addralign = libcrashdiag_bswap_u64(section->sh_addralign);
+  section->sh_entsize = libcrashdiag_bswap_u64(section->sh_entsize);
+}
+
+static void libcrashdiag_swap_elf32_shdr(Elf32_Shdr* section) {
+  if (!section) {
+    return;
+  }
+
+  section->sh_name = libcrashdiag_bswap_u32(section->sh_name);
+  section->sh_type = libcrashdiag_bswap_u32(section->sh_type);
+  section->sh_flags = libcrashdiag_bswap_u32(section->sh_flags);
+  section->sh_addr = libcrashdiag_bswap_u32(section->sh_addr);
+  section->sh_offset = libcrashdiag_bswap_u32(section->sh_offset);
+  section->sh_size = libcrashdiag_bswap_u32(section->sh_size);
+  section->sh_link = libcrashdiag_bswap_u32(section->sh_link);
+  section->sh_info = libcrashdiag_bswap_u32(section->sh_info);
+  section->sh_addralign = libcrashdiag_bswap_u32(section->sh_addralign);
+  section->sh_entsize = libcrashdiag_bswap_u32(section->sh_entsize);
+}
+
+static void libcrashdiag_swap_elf64_phdr(Elf64_Phdr* program_header) {
+  if (!program_header) {
+    return;
+  }
+
+  program_header->p_type = libcrashdiag_bswap_u32(program_header->p_type);
+  program_header->p_flags = libcrashdiag_bswap_u32(program_header->p_flags);
+  program_header->p_offset = libcrashdiag_bswap_u64(program_header->p_offset);
+  program_header->p_vaddr = libcrashdiag_bswap_u64(program_header->p_vaddr);
+  program_header->p_paddr = libcrashdiag_bswap_u64(program_header->p_paddr);
+  program_header->p_filesz = libcrashdiag_bswap_u64(program_header->p_filesz);
+  program_header->p_memsz = libcrashdiag_bswap_u64(program_header->p_memsz);
+  program_header->p_align = libcrashdiag_bswap_u64(program_header->p_align);
+}
+
+static void libcrashdiag_swap_elf32_phdr(Elf32_Phdr* program_header) {
+  if (!program_header) {
+    return;
+  }
+
+  program_header->p_type = libcrashdiag_bswap_u32(program_header->p_type);
+  program_header->p_offset = libcrashdiag_bswap_u32(program_header->p_offset);
+  program_header->p_vaddr = libcrashdiag_bswap_u32(program_header->p_vaddr);
+  program_header->p_paddr = libcrashdiag_bswap_u32(program_header->p_paddr);
+  program_header->p_filesz = libcrashdiag_bswap_u32(program_header->p_filesz);
+  program_header->p_memsz = libcrashdiag_bswap_u32(program_header->p_memsz);
+  program_header->p_flags = libcrashdiag_bswap_u32(program_header->p_flags);
+  program_header->p_align = libcrashdiag_bswap_u32(program_header->p_align);
+}
+
+static void libcrashdiag_swap_elf64_sym(Elf64_Sym* symbol) {
+  if (!symbol) {
+    return;
+  }
+
+  symbol->st_name = libcrashdiag_bswap_u32(symbol->st_name);
+  symbol->st_shndx = libcrashdiag_bswap_u16(symbol->st_shndx);
+  symbol->st_value = libcrashdiag_bswap_u64(symbol->st_value);
+  symbol->st_size = libcrashdiag_bswap_u64(symbol->st_size);
+}
+
+static void libcrashdiag_swap_elf32_sym(Elf32_Sym* symbol) {
+  if (!symbol) {
+    return;
+  }
+
+  symbol->st_name = libcrashdiag_bswap_u32(symbol->st_name);
+  symbol->st_value = libcrashdiag_bswap_u32(symbol->st_value);
+  symbol->st_size = libcrashdiag_bswap_u32(symbol->st_size);
+  symbol->st_shndx = libcrashdiag_bswap_u16(symbol->st_shndx);
+}
+
 static bool libcrashdiag_read_cstring_at(int fd, uint64_t offset,
                                          uint64_t max_length, char* destination,
                                          size_t destination_size) {
@@ -179,7 +353,7 @@ static bool libcrashdiag_read_cstring_at(int fd, uint64_t offset,
 
 static bool libcrashdiag_translate_elf64_vaddr_to_file_offset(
     int fd, const Elf64_Ehdr* header, uint64_t vaddr,
-    uint64_t* file_offset_out) {
+    uint64_t* file_offset_out, bool swap) {
   uint16_t program_index;
 
   if (!header || !file_offset_out) {
@@ -201,6 +375,9 @@ static bool libcrashdiag_translate_elf64_vaddr_to_file_offset(
     if (!libcrashdiag_read_at(fd, program_header_offset, &program_header,
                               sizeof(program_header))) {
       continue;
+    }
+    if (swap) {
+      libcrashdiag_swap_elf64_phdr(&program_header);
     }
     if (program_header.p_type != PT_LOAD || program_header.p_filesz == 0U) {
       continue;
@@ -225,7 +402,7 @@ static bool libcrashdiag_translate_elf64_vaddr_to_file_offset(
 
 static bool libcrashdiag_translate_elf32_vaddr_to_file_offset(
     int fd, const Elf32_Ehdr* header, uint32_t vaddr,
-    uint32_t* file_offset_out) {
+    uint32_t* file_offset_out, bool swap) {
   uint16_t program_index;
 
   if (!header || !file_offset_out) {
@@ -247,6 +424,9 @@ static bool libcrashdiag_translate_elf32_vaddr_to_file_offset(
     if (!libcrashdiag_read_at(fd, program_header_offset, &program_header,
                               sizeof(program_header))) {
       continue;
+    }
+    if (swap) {
+      libcrashdiag_swap_elf32_phdr(&program_header);
     }
     if (program_header.p_type != PT_LOAD || program_header.p_filesz == 0U) {
       continue;
@@ -288,7 +468,8 @@ static bool libcrashdiag_is_better_match(const elf_symbol_match* candidate,
 
 static void libcrashdiag_scan_elf64_symbols(int fd, const Elf64_Ehdr* header,
                                             uint64_t module_offset,
-                                            elf_symbol_match* best_match) {
+                                            elf_symbol_match* best_match,
+                                            bool swap) {
   uint16_t section_index;
 
   if (!header || !best_match) {
@@ -312,6 +493,9 @@ static void libcrashdiag_scan_elf64_symbols(int fd, const Elf64_Ehdr* header,
                               sizeof(symbol_section))) {
       continue;
     }
+    if (swap) {
+      libcrashdiag_swap_elf64_shdr(&symbol_section);
+    }
 
     if (symbol_section.sh_type != SHT_SYMTAB &&
         symbol_section.sh_type != SHT_DYNSYM) {
@@ -332,6 +516,9 @@ static void libcrashdiag_scan_elf64_symbols(int fd, const Elf64_Ehdr* header,
     if (!libcrashdiag_read_at(fd, strtab_header_offset, &strtab_section,
                               sizeof(strtab_section))) {
       continue;
+    }
+    if (swap) {
+      libcrashdiag_swap_elf64_shdr(&strtab_section);
     }
 
     if (strtab_section.sh_type != SHT_STRTAB || strtab_section.sh_size == 0U) {
@@ -360,6 +547,9 @@ static void libcrashdiag_scan_elf64_symbols(int fd, const Elf64_Ehdr* header,
                                 sizeof(symbol))) {
         continue;
       }
+      if (swap) {
+        libcrashdiag_swap_elf64_sym(&symbol);
+      }
 
       if (symbol.st_name == 0U || symbol.st_shndx == SHN_UNDEF) {
         continue;
@@ -371,13 +561,13 @@ static void libcrashdiag_scan_elf64_symbols(int fd, const Elf64_Ehdr* header,
       }
 
       if (!libcrashdiag_elf64_section_is_executable(fd, header,
-                                                    symbol.st_shndx)) {
+                                                    symbol.st_shndx, swap)) {
         continue;
       }
 
       value = symbol.st_value;
       if (!libcrashdiag_translate_elf64_vaddr_to_file_offset(fd, header, value,
-                                                             &file_value)) {
+                                                             &file_value, swap)) {
         continue;
       }
       if (module_offset < file_value) {
@@ -417,7 +607,8 @@ static void libcrashdiag_scan_elf64_symbols(int fd, const Elf64_Ehdr* header,
 
 static void libcrashdiag_scan_elf32_symbols(int fd, const Elf32_Ehdr* header,
                                             uint32_t module_offset,
-                                            elf_symbol_match* best_match) {
+                                            elf_symbol_match* best_match,
+                                            bool swap) {
   uint16_t section_index;
 
   if (!header || !best_match) {
@@ -441,6 +632,9 @@ static void libcrashdiag_scan_elf32_symbols(int fd, const Elf32_Ehdr* header,
                               sizeof(symbol_section))) {
       continue;
     }
+    if (swap) {
+      libcrashdiag_swap_elf32_shdr(&symbol_section);
+    }
 
     if (symbol_section.sh_type != SHT_SYMTAB &&
         symbol_section.sh_type != SHT_DYNSYM) {
@@ -461,6 +655,9 @@ static void libcrashdiag_scan_elf32_symbols(int fd, const Elf32_Ehdr* header,
     if (!libcrashdiag_read_at(fd, strtab_header_offset, &strtab_section,
                               sizeof(strtab_section))) {
       continue;
+    }
+    if (swap) {
+      libcrashdiag_swap_elf32_shdr(&strtab_section);
     }
 
     if (strtab_section.sh_type != SHT_STRTAB || strtab_section.sh_size == 0U) {
@@ -489,6 +686,9 @@ static void libcrashdiag_scan_elf32_symbols(int fd, const Elf32_Ehdr* header,
                                 sizeof(symbol))) {
         continue;
       }
+      if (swap) {
+        libcrashdiag_swap_elf32_sym(&symbol);
+      }
 
       if (symbol.st_name == 0U || symbol.st_shndx == SHN_UNDEF) {
         continue;
@@ -500,13 +700,13 @@ static void libcrashdiag_scan_elf32_symbols(int fd, const Elf32_Ehdr* header,
       }
 
       if (!libcrashdiag_elf32_section_is_executable(fd, header,
-                                                    symbol.st_shndx)) {
+                                                    symbol.st_shndx, swap)) {
         continue;
       }
 
       value = symbol.st_value;
       if (!libcrashdiag_translate_elf32_vaddr_to_file_offset(fd, header, value,
-                                                             &file_value)) {
+                                                             &file_value, swap)) {
         continue;
       }
       if (module_offset < file_value) {
@@ -553,6 +753,7 @@ bool libcrashdiag_lookup_elf_symbol_by_offset(const char* module_path,
   unsigned char ident[EI_NIDENT];
   elf_symbol_match best_match;
   bool success;
+  bool swap;
 
   if (!module_path || !symbol_name || symbol_name_size == 0U ||
       !symbol_value_out) {
@@ -574,21 +775,28 @@ bool libcrashdiag_lookup_elf_symbol_by_offset(const char* module_path,
     return false;
   }
 
+  swap = libcrashdiag_elf_data_needs_swap(ident[EI_DATA]);
   memset(&best_match, 0, sizeof(best_match));
 
   if (ident[EI_CLASS] == ELFCLASS64) {
     Elf64_Ehdr header;
 
     memset(&header, 0, sizeof(header));
-    if (!libcrashdiag_read_at(fd, 0U, &header, sizeof(header)) ||
-        header.e_shoff == 0U || header.e_shentsize != sizeof(Elf64_Shdr) ||
+    if (!libcrashdiag_read_at(fd, 0U, &header, sizeof(header))) {
+      libcrashdiag_sys_close(fd);
+      return false;
+    }
+    if (swap) {
+      libcrashdiag_swap_elf64_ehdr(&header);
+    }
+    if (header.e_shoff == 0U || header.e_shentsize != sizeof(Elf64_Shdr) ||
         header.e_shnum == 0U) {
       libcrashdiag_sys_close(fd);
       return false;
     }
 
     libcrashdiag_scan_elf64_symbols(fd, &header, (uint64_t)module_offset,
-                                    &best_match);
+                                    &best_match, swap);
   } else if (ident[EI_CLASS] == ELFCLASS32) {
     Elf32_Ehdr header;
 
@@ -598,15 +806,21 @@ bool libcrashdiag_lookup_elf_symbol_by_offset(const char* module_path,
     }
 
     memset(&header, 0, sizeof(header));
-    if (!libcrashdiag_read_at(fd, 0U, &header, sizeof(header)) ||
-        header.e_shoff == 0U || header.e_shentsize != sizeof(Elf32_Shdr) ||
+    if (!libcrashdiag_read_at(fd, 0U, &header, sizeof(header))) {
+      libcrashdiag_sys_close(fd);
+      return false;
+    }
+    if (swap) {
+      libcrashdiag_swap_elf32_ehdr(&header);
+    }
+    if (header.e_shoff == 0U || header.e_shentsize != sizeof(Elf32_Shdr) ||
         header.e_shnum == 0U) {
       libcrashdiag_sys_close(fd);
       return false;
     }
 
     libcrashdiag_scan_elf32_symbols(fd, &header, (uint32_t)module_offset,
-                                    &best_match);
+                                    &best_match, swap);
   } else {
     libcrashdiag_sys_close(fd);
     return false;
